@@ -15,6 +15,9 @@ class AppDatabase {
       path,
       options: OpenDatabaseOptions(
         version: 1,
+        // Tests open `:memory:` per case and leave it open. sqflite's default
+        // singleInstance cache would reuse one DB and leak paid sessions.
+        singleInstance: false,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE plates (
