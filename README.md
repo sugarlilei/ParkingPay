@@ -1,17 +1,33 @@
-# parking_pay
+# ParkingPay
 
-A new Flutter project.
+本地模拟停车缴费。打开 App，选车牌查费，演示钱包支付后给出 15 分钟出场凭证。不连接真实停车场，不扣真钱。
 
-## Getting Started
+## 演示账号
 
-This project is a starting point for a Flutter application.
+- `京A88888`：万达广场在场，冷启动立刻查询为 ¥12.00
+- `沪B12345`：不在场
 
-A few resources to get you started if this is your first Flutter project:
+## 构建安卓 APK
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter pub get
+flutter test
+flutter build apk --release
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+产物：`build/app/outputs/flutter-apk/app-release.apk`
+
+传到手机后直接安装，或：
+
+```bash
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+## 手工验收
+
+1. 打开可见两辆演示车牌
+2. 查京A88888，金额 ¥12.00
+3. 支付后出现 15 分钟凭证
+4. 马上再查不重复扣款
+5. 查沪B12345 提示未查询到在场记录
+6. 能添加自己的车牌
