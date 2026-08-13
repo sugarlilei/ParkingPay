@@ -1,0 +1,94 @@
+enum SessionStatus { inLot, paid }
+
+SessionStatus sessionStatusFromDb(String raw) {
+  switch (raw) {
+    case 'paid':
+      return SessionStatus.paid;
+    case 'in_lot':
+    default:
+      return SessionStatus.inLot;
+  }
+}
+
+String sessionStatusToDb(SessionStatus status) {
+  switch (status) {
+    case SessionStatus.paid:
+      return 'paid';
+    case SessionStatus.inLot:
+      return 'in_lot';
+  }
+}
+
+class PlateRecord {
+  PlateRecord({
+    required this.id,
+    required this.plateNo,
+    required this.createdAt,
+    required this.lastUsedAt,
+  });
+
+  final int id;
+  final String plateNo;
+  final DateTime createdAt;
+  final DateTime lastUsedAt;
+}
+
+class ParkingSession {
+  ParkingSession({
+    required this.id,
+    required this.plateNo,
+    required this.lotId,
+    required this.lotName,
+    required this.entryAt,
+    required this.status,
+    this.paidAt,
+    this.exitDeadlineAt,
+  });
+
+  final int id;
+  final String plateNo;
+  final String lotId;
+  final String lotName;
+  final DateTime entryAt;
+  final SessionStatus status;
+  final DateTime? paidAt;
+  final DateTime? exitDeadlineAt;
+}
+
+class ParkingOrder {
+  ParkingOrder({
+    required this.id,
+    required this.sessionId,
+    required this.plateNo,
+    required this.amountFen,
+    required this.paidAt,
+    required this.exitDeadlineAt,
+  });
+
+  final int id;
+  final int sessionId;
+  final String plateNo;
+  final int amountFen;
+  final DateTime paidAt;
+  final DateTime exitDeadlineAt;
+}
+
+sealed class QueryOutcome {}
+
+class NotInLot extends QueryOutcome {}
+
+class NoPaymentNeeded extends QueryOutcome {
+  NoPaymentNeeded(this.session);
+  final ParkingSession session;
+}
+
+class NeedPay extends QueryOutcome {
+  NeedPay(this.session, this.amountFen);
+  final ParkingSession session;
+  final int amountFen;
+}
+
+class ShowVoucher extends QueryOutcome {
+  ShowVoucher(this.session);
+  final ParkingSession session;
+}
