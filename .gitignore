@@ -1,0 +1,7 @@
+.superpowers/
+.dart_tool/
+.idea/
+build/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
