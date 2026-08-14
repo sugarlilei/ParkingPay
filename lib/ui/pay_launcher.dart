@@ -10,7 +10,7 @@ Future<String> launchLotPay({
 }) async {
   await Clipboard.setData(ClipboardData(text: plateNo));
   final target = parseQr(qrRaw);
-  final uris = launchCandidates(target, via);
+  final uris = launchCandidates(target, via, plateNo);
   if (uris.isEmpty) {
     throw const FormatException('这个出场码不是链接，无法自动打开。请重新绑定，或改用粘贴链接。');
   }
@@ -21,7 +21,7 @@ Future<String> launchLotPay({
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (ok) {
         final app = via == PayChannel.alipay ? '支付宝' : via == PayChannel.wechat ? '微信' : '缴费页';
-        return '车牌 $plateNo 已复制。正在打开$app，如需填车牌可直接粘贴。';
+        return '已带上车牌 $plateNo 打开$app。若页面没自动填上，可直接粘贴。';
       }
     } catch (e) {
       lastError = e;

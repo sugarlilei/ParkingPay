@@ -82,6 +82,78 @@ Uri? _tryParseUri(String raw) {
   return Uri.tryParse(raw);
 }
 
+const plateQueryKeys = [
+  'plateNo',
+  'plate_no',
+  'carNo',
+  'car_no',
+  'carNum',
+  'carNumber',
+  'plate',
+  'plateNumber',
+  'cph',
+  'cphm',
+  'vehicleNo',
+  'carPlate',
+  'licensePlate',
+];
+
+Map<String, String> _withPlateParams(Map<String, String> source, String plate) {
+  final next = <String, String>{};
+  var replaced = false;
+  for (final entry in source.entries) {
+    final isPlateKey = plateQueryKeys.any(
+      (key) => key.toLowerCase() == entry.key.toLowerCase(),
+    );
+    next[entry.key] = isPlateKey ? plate : entry.value;
+    if (isPlateKey) replaced = true;
+  }
+  if (!replaced) {
+    next['plateNo'] = plate;
+    next['carNo'] = plate;
+    next['carNumber'] = plate;
+  }
+  return next;
+}
+
+String _encodeQuery(Map<String, String> params) {
+  return Uri(queryParameters: params).query;
+}
+
+/// Put the plate into query / hash so the parking pay page can prefill it.
+Uri attachPlateToUri(Uri uri, String plate) {
+  final scheme = uri.scheme.toLowerCase();
+  if ((scheme == 'alipays' || scheme == 'alipay' || scheme == 'alipayqr') &&
+      uri.queryParameters['qrcode'] != null) {
+    final innerRaw = uri.queryParameters['qrcode']!;
+    final inner = Uri.tryParse(innerRaw);
+    final q = Map<String, String>.from(uri.queryParameters);
+    if (inner != null && inner.hasScheme) {
+      q['qrcode'] = attachPlateToUri(inner, plate).toString();
+    }
+    q['query'] = 'plateNo=$plate&carNo=$plate&carNumber=$plate';
+    return uri.replace(queryParameters: q);
+  }
+
+  final query = _withPlateParams(uri.queryParameters, plate);
+  var fragment = uri.fragment;
+  if (fragment.isNotEmpty) {
+    if (fragment.contains('?')) {
+      final splitAt = fragment.indexOf('?');
+      final path = fragment.substring(0, splitAt);
+      final fragQuery = Uri.splitQueryString(fragment.substring(splitAt + 1));
+      fragment = '$path?${_encodeQuery(_withPlateParams(fragQuery, plate))}';
+    } else {
+      fragment = '$fragment?${_encodeQuery(_withPlateParams(const {}, plate))}';
+    }
+  }
+
+  return uri.replace(
+    queryParameters: query,
+    fragment: fragment.isEmpty ? null : fragment,
+  );
+}
+
 /// Open a saved QR inside the Alipay app instead of the system browser.
 Uri alipayAppUri(Uri source) {
   final scheme = source.scheme.toLowerCase();
@@ -89,7 +161,7 @@ Uri alipayAppUri(Uri source) {
     return source;
   }
   return Uri.parse(
-    'alipays://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent(source.toString())}',
+    'alipays://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent(source.toString())}&query=${Uri.encodeComponent('plateNo=${source.queryParameters['plateNo'] ?? ''}&carNo=${source.queryParameters['carNo'] ?? ''}&carNumber=${source.queryParameters['carNumber'] ?? ''}')}',
   );
 }
 
@@ -99,19 +171,19 @@ Uri alipayQrUri(Uri source) {
   );
 }
 
-List<Uri> launchCandidates(QrTarget target, PayChannel via) {
+List<Uri> launchCandidates(QrTarget target, PayChannel via, [String? plateNo]) {
   final source = target.uri;
   if (source == null) return const [];
+  final prepared = (plateNo == null || plateNo.isEmpty)
+      ? source
+      : attachPlateToUri(source, plateNo);
   switch (via) {
     case PayChannel.alipay:
-      return [alipayAppUri(source), alipayQrUri(source), source];
+      return [alipayAppUri(prepared), alipayQrUri(prepared), prepared];
     case PayChannel.wechat:
-      if (source.scheme == 'weixin' || source.scheme == 'wxp') {
-        return [source];
-      }
-      return [source];
+      return [prepared];
     case PayChannel.browser:
     case PayChannel.text:
-      return [source];
+      return [prepared];
   }
 }
