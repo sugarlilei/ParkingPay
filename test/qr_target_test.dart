@@ -47,15 +47,16 @@ void main() {
     expect(uris.last.scheme, 'https');
   });
 
-  test('injects plate into parking h5 query', () {
+  test('injects only plateNo and keeps lot params', () {
     final uri = attachPlateToUri(
-      Uri.parse('https://park.example.com/pay?lot=9'),
+      Uri.parse('https://park.example.com/pay?lot=9&parkName=公司地下'),
       '京A88888',
     );
     expect(uri.queryParameters['lot'], '9');
+    expect(uri.queryParameters['parkName'], '公司地下');
     expect(uri.queryParameters['plateNo'], '京A88888');
-    expect(uri.queryParameters['carNo'], '京A88888');
-    expect(uri.queryParameters['carNumber'], '京A88888');
+    expect(uri.queryParameters.containsKey('carNo'), isFalse);
+    expect(uri.queryParameters.containsKey('carNumber'), isFalse);
   });
 
   test('replaces existing plate query key', () {
@@ -67,20 +68,47 @@ void main() {
     expect(uri.queryParameters.containsKey('plateNo'), isFalse);
   });
 
-  test('injects plate into hash router', () {
+  test('injects plate into hash router without dropping parkId', () {
     final uri = attachPlateToUri(
       Uri.parse('https://park.example.com/h5/#/pay?parkId=3'),
       '沪B12345',
     );
     expect(uri.fragment.contains('parkId=3'), isTrue);
-    expect(uri.fragment.contains('plateNo=%E6%B2%AAB12345') || uri.fragment.contains('plateNo=沪B12345'), isTrue);
+    expect(
+      uri.fragment.contains('plateNo=%E6%B2%AAB12345') ||
+          uri.fragment.contains('plateNo=沪B12345'),
+      isTrue,
+    );
+    expect(uri.fragment.contains('carNo='), isFalse);
+    expect(uri.fragment.contains('carNumber='), isFalse);
   });
 
-  test('alipay launch url carries plate in qrcode', () {
-    final target = parseQr('https://park.example.com/pay');
+  test('does not append plate onto a hash that has no query', () {
+    final uri = attachPlateToUri(
+      Uri.parse('https://park.example.com/h5/#/lot/company'),
+      '京A88888',
+    );
+    expect(uri.fragment, '/lot/company');
+    expect(uri.queryParameters['plateNo'], '京A88888');
+  });
+
+  test('alipay launch url carries plate in qrcode only', () {
+    final target = parseQr('https://park.example.com/pay?lot=9');
     final launched = launchCandidates(target, PayChannel.alipay, '京A88888').first;
     expect(launched.queryParameters['qrcode'], contains('plateNo='));
     expect(launched.queryParameters['qrcode'], contains('A88888'));
-    expect(launched.queryParameters['query'], contains('京A88888'));
+    expect(launched.queryParameters['qrcode'], contains('lot=9'));
+    expect(launched.queryParameters['qrcode'], isNot(contains('carNo=')));
+    expect(launched.queryParameters.containsKey('query'), isFalse);
+  });
+
+  test('alipay wrapper does not overwrite mini-program query', () {
+    final wrapped = Uri.parse(
+      'alipays://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent('https://park.example.com/pay?lot=9')}&query=parkId%3D9',
+    );
+    final uri = attachPlateToUri(wrapped, '京A88888');
+    expect(uri.queryParameters['query'], 'parkId=9');
+    expect(uri.queryParameters['qrcode'], contains('plateNo='));
+    expect(uri.queryParameters['qrcode'], contains('lot=9'));
   });
 }

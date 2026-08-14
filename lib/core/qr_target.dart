@@ -109,9 +109,9 @@ Map<String, String> _withPlateParams(Map<String, String> source, String plate) {
     if (isPlateKey) replaced = true;
   }
   if (!replaced) {
+    // Only plateNo. Extra aliases (carNo/carNumber) and Alipay start-query
+    // overwrite parking-lot fields on many pay pages.
     next['plateNo'] = plate;
-    next['carNo'] = plate;
-    next['carNumber'] = plate;
   }
   return next;
 }
@@ -131,21 +131,17 @@ Uri attachPlateToUri(Uri uri, String plate) {
     if (inner != null && inner.hasScheme) {
       q['qrcode'] = attachPlateToUri(inner, plate).toString();
     }
-    q['query'] = 'plateNo=$plate&carNo=$plate&carNumber=$plate';
+    // Keep the original start-query. Writing plate here replaces lot context.
     return uri.replace(queryParameters: q);
   }
 
   final query = _withPlateParams(uri.queryParameters, plate);
   var fragment = uri.fragment;
-  if (fragment.isNotEmpty) {
-    if (fragment.contains('?')) {
-      final splitAt = fragment.indexOf('?');
-      final path = fragment.substring(0, splitAt);
-      final fragQuery = Uri.splitQueryString(fragment.substring(splitAt + 1));
-      fragment = '$path?${_encodeQuery(_withPlateParams(fragQuery, plate))}';
-    } else {
-      fragment = '$fragment?${_encodeQuery(_withPlateParams(const {}, plate))}';
-    }
+  if (fragment.contains('?')) {
+    final splitAt = fragment.indexOf('?');
+    final path = fragment.substring(0, splitAt);
+    final fragQuery = Uri.splitQueryString(fragment.substring(splitAt + 1));
+    fragment = '$path?${_encodeQuery(_withPlateParams(fragQuery, plate))}';
   }
 
   return uri.replace(
@@ -161,7 +157,7 @@ Uri alipayAppUri(Uri source) {
     return source;
   }
   return Uri.parse(
-    'alipays://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent(source.toString())}&query=${Uri.encodeComponent('plateNo=${source.queryParameters['plateNo'] ?? ''}&carNo=${source.queryParameters['carNo'] ?? ''}&carNumber=${source.queryParameters['carNumber'] ?? ''}')}',
+    'alipays://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent(source.toString())}',
   );
 }
 

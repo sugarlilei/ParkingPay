@@ -180,6 +180,65 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _confirmAndPay(ParkingLot lot, PayChannel via) async {
+    if (selected == null) {
+      setState(() {
+        error = '请先选择或添加车牌';
+        hint = null;
+      });
+      return;
+    }
+    final channelLabel = via == PayChannel.alipay ? '支付宝' : '微信';
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: const Color(0xFF1E293B),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('确认缴费', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                const Text(
+                  '车牌和停车场分开带上，互不覆盖。',
+                  style: TextStyle(color: Color(0xFF94A3B8)),
+                ),
+                const SizedBox(height: 14),
+                _kvRow('车牌', selected!),
+                const SizedBox(height: 8),
+                _kvRow('停车场', lot.name),
+                const SizedBox(height: 8),
+                _kvRow('打开', channelLabel),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('取消'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text('打开$channelLabel'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (ok == true) await _pay(lot, via);
+  }
+
   Future<void> _pay(ParkingLot lot, PayChannel via) async {
     if (selected == null) {
       setState(() {
@@ -271,24 +330,23 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text('默认缴费', style: TextStyle(color: Color(0xFF7DD3FC))),
-              const SizedBox(height: 4),
-              Text(
-                '${plate.plateNo}  ·  ${lot.name}',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
               const SizedBox(height: 10),
+              _kvRow('车牌', plate.plateNo),
+              const SizedBox(height: 6),
+              _kvRow('停车场', lot.name),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: FilledButton(
-                      onPressed: paying ? null : () => _pay(lot, PayChannel.alipay),
+                      onPressed: paying ? null : () => _confirmAndPay(lot, PayChannel.alipay),
                       child: const Text('支付宝缴费'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: paying ? null : () => _pay(lot, PayChannel.wechat),
+                      onPressed: paying ? null : () => _confirmAndPay(lot, PayChannel.wechat),
                       child: const Text('微信缴费'),
                     ),
                   ),
@@ -415,6 +473,24 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _kvRow(String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 64,
+          child: Text(label, style: const TextStyle(color: Color(0xFF94A3B8))),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _lotCard(ParkingLot lot) {
     final channel = PayChannel.values.firstWhere(
       (c) => c.name == lot.channel,
@@ -475,14 +551,14 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Expanded(
                     child: FilledButton(
-                      onPressed: paying ? null : () => _pay(lot, PayChannel.alipay),
+                      onPressed: paying ? null : () => _confirmAndPay(lot, PayChannel.alipay),
                       child: const Text('支付宝缴费'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: paying ? null : () => _pay(lot, PayChannel.wechat),
+                      onPressed: paying ? null : () => _confirmAndPay(lot, PayChannel.wechat),
                       child: const Text('微信缴费'),
                     ),
                   ),
