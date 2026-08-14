@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'core/clock.dart';
 import 'data/database.dart';
+import 'data/lot_repository.dart';
 import 'data/order_repository.dart';
 import 'data/parking_repository.dart';
 import 'data/parking_service.dart';
@@ -42,5 +43,6 @@ Future<ParkingService> createService() async {
     plates: plates,
     parking: parking,
     orders: OrderRepository(db),
+    lots: LotRepository(db),
   );
 }

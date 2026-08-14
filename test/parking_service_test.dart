@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parking_pay/core/clock.dart';
 import 'package:parking_pay/data/database.dart';
+import 'package:parking_pay/data/lot_repository.dart';
 import 'package:parking_pay/data/models.dart';
 import 'package:parking_pay/data/order_repository.dart';
 import 'package:parking_pay/data/parking_repository.dart';
@@ -30,6 +31,7 @@ Future<ParkingService> buildService(
     plates: plates,
     parking: parking,
     orders: OrderRepository(raw),
+    lots: LotRepository(raw),
   );
 }
 
@@ -90,5 +92,55 @@ void main() {
     current = next.session.entryAt.add(const Duration(minutes: 16));
     final billed = await service.query('京A88888') as NeedPay;
     expect(billed.amountFen, 600);
+  });
+
+  test('bind lot stores wechat qr once', () async {
+    final service = await buildService(() => now);
+    final lot = await service.bindLot(
+      name: '公司',
+      qrRaw: 'https://mp.weixin.qq.com/mp/pay?lot=office',
+    );
+    expect(lot.name, '公司');
+    expect(lot.channel, 'wechat');
+    expect(
+      () => service.bindLot(
+        name: '公司2',
+        qrRaw: 'https://mp.weixin.qq.com/mp/pay?lot=office',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect((await service.lots.list()).length, 1);
+  });
+
+  test('delete plate removes it from list', () async {
+    final service = await buildService(() => now);
+    await service.addPlate('粤B12345');
+    await service.deletePlate('粤B12345');
+    final plates = await service.plates.list();
+    expect(plates.any((p) => p.plateNo == '粤B12345'), isFalse);
+  });
+
+  test('plate and lot defaults are independent', () async {
+    final service = await buildService(() => now);
+    await service.addPlate('粤B12345');
+    await service.addPlate('浙A00001');
+    await service.setDefaultPlate('浙A00001');
+    final lotA = await service.bindLot(
+      name: '公司',
+      qrRaw: 'https://park.example.com/a',
+    );
+    final lotB = await service.bindLot(
+      name: '小区',
+      qrRaw: 'https://park.example.com/b',
+    );
+    expect(lotA.isDefault, isTrue);
+    expect(lotB.isDefault, isFalse);
+    await service.setDefaultLot(lotB.id);
+    final plates = await service.plates.list();
+    final lots = await service.lots.list();
+    expect(plates.firstWhere((p) => p.plateNo == '浙A00001').isDefault, isTrue);
+    expect(plates.firstWhere((p) => p.plateNo == '粤B12345').isDefault, isFalse);
+    expect(lots.firstWhere((l) => l.id == lotB.id).isDefault, isTrue);
+    expect(lots.firstWhere((l) => l.id == lotA.id).isDefault, isFalse);
   });
 }

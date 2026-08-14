@@ -25,12 +25,14 @@ class PlateRecord {
     required this.plateNo,
     required this.createdAt,
     required this.lastUsedAt,
+    this.isDefault = false,
   });
 
   final int id;
   final String plateNo;
   final DateTime createdAt;
   final DateTime lastUsedAt;
+  final bool isDefault;
 }
 
 class ParkingSession {
@@ -91,4 +93,26 @@ class NeedPay extends QueryOutcome {
 class ShowVoucher extends QueryOutcome {
   ShowVoucher(this.session);
   final ParkingSession session;
+}
+
+class ParkingLot {
+  ParkingLot({
+    required this.id,
+    required this.name,
+    required this.qrRaw,
+    required this.channel,
+    this.launchUrl,
+    required this.createdAt,
+    required this.lastUsedAt,
+    this.isDefault = false,
+  });
+
+  final int id;
+  final String name;
+  final String qrRaw;
+  final String channel;
+  final String? launchUrl;
+  final DateTime createdAt;
+  final DateTime lastUsedAt;
+  final bool isDefault;
 }
