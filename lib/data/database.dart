@@ -29,6 +29,7 @@ class AppDatabase {
         },
       ),
     );
+    await _createLotsTable(_db!);
     return _db!;
   }
 }

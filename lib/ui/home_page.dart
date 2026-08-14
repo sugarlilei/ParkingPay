@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:permission_handler/permission_handler.dart';
 
+import '../core/barcode_value.dart';
 import '../core/qr_target.dart';
 import '../data/models.dart';
 import '../data/parking_service.dart';
 import 'add_plate_page.dart';
 import 'bind_lot_page.dart';
+import 'paste_qr_page.dart';
 import 'pay_launcher.dart';
 import 'scan_lot_page.dart';
 
@@ -59,32 +62,55 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _bindFromScan() async {
-    final raw = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const ScanLotPage()),
-    );
-    if (!mounted || raw == null || raw.isEmpty) return;
-    await _openBind(raw);
+    try {
+      final raw = await Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const ScanLotPage()),
+      );
+      if (!mounted) return;
+      if (raw == null) return;
+      if (raw.isEmpty) {
+        await _bindFromPaste();
+        return;
+      }
+      await _openBind(raw);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => error = '扫码失败：$e');
+    }
   }
 
   Future<void> _bindFromAlbum() async {
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
-    final controller = MobileScannerController();
     try {
-      final capture = await controller.analyzeImage(picked.path);
-      final value = capture?.barcodes
-          .map((b) => b.rawValue)
-          .whereType<String>()
-          .map((s) => s.trim())
-          .firstWhere((s) => s.isNotEmpty, orElse: () => '');
-      if (value == null || value.isEmpty) {
-        setState(() => error = '照片里没有识别到二维码，请换一张更清晰的出场码照片');
-        return;
+      final photos = await Permission.photos.request();
+      if (!photos.isGranted && !photos.isLimited) {
+        await Permission.storage.request();
       }
-      await _openBind(value);
-    } finally {
-      await controller.dispose();
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (picked == null) return;
+      final controller = MobileScannerController();
+      try {
+        final capture = await controller.analyzeImage(picked.path);
+        final value = extractFirstBarcode(capture?.barcodes ?? const []);
+        if (value == null || value.isEmpty) {
+          setState(() => error = '照片里没有识别到二维码。请换一张更清晰的出场码，或改用粘贴链接。');
+          return;
+        }
+        await _openBind(value);
+      } finally {
+        await controller.dispose();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => error = '相册识码失败：$e');
     }
+  }
+
+  Future<void> _bindFromPaste() async {
+    final raw = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const PasteQrPage()),
+    );
+    if (!mounted || raw == null || raw.isEmpty) return;
+    await _openBind(raw);
   }
 
   Future<void> _openBind(String qrRaw) async {
@@ -121,6 +147,15 @@ class _HomePageState extends State<HomePage> {
                 onTap: () {
                   Navigator.pop(ctx);
                   _bindFromAlbum();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.link),
+                title: const Text('粘贴出场码链接'),
+                subtitle: const Text('扫码失败时用这个，把微信打开的缴费页链接贴进来'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _bindFromPaste();
                 },
               ),
             ],
