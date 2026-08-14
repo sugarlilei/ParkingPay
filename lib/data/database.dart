@@ -14,7 +14,7 @@ class AppDatabase {
     _db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         // Tests open `:memory:` per case and leave it open. sqflite's default
         // singleInstance cache would reuse one DB and leak paid sessions.
         singleInstance: false,
@@ -26,10 +26,14 @@ class AppDatabase {
           if (oldVersion < 2) {
             await _createLotsTable(db);
           }
+          if (oldVersion < 3) {
+            await _ensureDefaultColumns(db);
+          }
         },
       ),
     );
     await _createLotsTable(_db!);
+    await _ensureDefaultColumns(_db!);
     return _db!;
   }
 }
@@ -76,9 +80,28 @@ Future<void> _createLotsTable(DatabaseExecutor db) async {
       channel TEXT NOT NULL,
       launch_url TEXT,
       created_at TEXT NOT NULL,
-      last_used_at TEXT NOT NULL
+      last_used_at TEXT NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0
     )
   ''');
+}
+
+Future<void> _ensureDefaultColumns(Database db) async {
+  await _addColumnIfMissing(db, 'plates', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
+  await _addColumnIfMissing(db, 'parking_lots', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
+}
+
+Future<void> _addColumnIfMissing(
+  Database db,
+  String table,
+  String column,
+  String spec,
+) async {
+  final info = await db.rawQuery('PRAGMA table_info($table)');
+  final exists = info.any((row) => row['name'] == column);
+  if (!exists) {
+    await db.execute('ALTER TABLE $table ADD COLUMN $column $spec');
+  }
 }
 
 Future<String> defaultDbPath() async {

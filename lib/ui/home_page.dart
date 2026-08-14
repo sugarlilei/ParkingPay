@@ -25,6 +25,7 @@ class _HomePageState extends State<HomePage> {
   List<PlateRecord> plates = [];
   List<ParkingLot> lots = [];
   String? selected;
+  int? selectedLotId;
   String? error;
   String? hint;
   bool loading = true;
@@ -42,10 +43,19 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       plates = plateList;
       lots = lotList;
-      selected ??= plateList.isEmpty ? null : plateList.first.plateNo;
-      if (selected != null &&
-          plateList.every((p) => p.plateNo != selected)) {
-        selected = plateList.isEmpty ? null : plateList.first.plateNo;
+      if (selected == null || plateList.every((p) => p.plateNo != selected)) {
+        selected = plateList
+            .cast<PlateRecord?>()
+            .firstWhere((p) => p!.isDefault, orElse: () => null)
+            ?.plateNo ??
+            (plateList.isEmpty ? null : plateList.first.plateNo);
+      }
+      if (selectedLotId == null || lots.every((l) => l.id != selectedLotId)) {
+        selectedLotId = lots
+            .cast<ParkingLot?>()
+            .firstWhere((l) => l!.isDefault, orElse: () => null)
+            ?.id ??
+            (lots.isEmpty ? null : lots.first.id);
       }
       loading = false;
     });
@@ -221,6 +231,76 @@ class _HomePageState extends State<HomePage> {
     await _reload();
   }
 
+  Future<void> _makeDefaultPlate(PlateRecord plate) async {
+    await widget.service.setDefaultPlate(plate.plateNo);
+    setState(() => selected = plate.plateNo);
+    await _reload();
+  }
+
+  Future<void> _makeDefaultLot(ParkingLot lot) async {
+    await widget.service.setDefaultLot(lot.id);
+    setState(() => selectedLotId = lot.id);
+    await _reload();
+  }
+
+  PlateRecord? get _defaultPlate {
+    for (final plate in plates) {
+      if (plate.isDefault) return plate;
+    }
+    return null;
+  }
+
+  ParkingLot? get _defaultLot {
+    for (final lot in lots) {
+      if (lot.isDefault) return lot;
+    }
+    return null;
+  }
+
+  Widget _quickPayCard() {
+    final plate = _defaultPlate!;
+    final lot = _defaultLot!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Material(
+        color: const Color(0xFF0C4A6E),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('默认缴费', style: TextStyle(color: Color(0xFF7DD3FC))),
+              const SizedBox(height: 4),
+              Text(
+                '${plate.plateNo}  ·  ${lot.name}',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: paying ? null : () => _pay(lot, PayChannel.alipay),
+                      child: const Text('支付宝缴费'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: paying ? null : () => _pay(lot, PayChannel.wechat),
+                      child: const Text('微信缴费'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _deleteLot(ParkingLot lot) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -247,7 +327,13 @@ class _HomePageState extends State<HomePage> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                if (_defaultPlate != null && _defaultLot != null) _quickPayCard(),
                 Text('我的车牌', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                const Text(
+                  '车牌和停车场互相独立。点星星设为默认，打开 App 会自动选中。',
+                  style: TextStyle(color: Color(0xFF94A3B8)),
+                ),
                 const SizedBox(height: 8),
                 if (plates.isEmpty) const Text('还没有车牌，先添加一辆'),
                 ...plates.map((p) {
@@ -268,10 +354,24 @@ class _HomePageState extends State<HomePage> {
                       ),
                       child: ListTile(
                         title: Text(p.plateNo),
-                        trailing: IconButton(
-                          tooltip: '删除车牌',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _deletePlate(p),
+                        subtitle: p.isDefault ? const Text('默认车牌') : null,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: '设为默认车牌',
+                              icon: Icon(
+                                p.isDefault ? Icons.star : Icons.star_border,
+                                color: p.isDefault ? const Color(0xFFFBBF24) : null,
+                              ),
+                              onPressed: () => _makeDefaultPlate(p),
+                            ),
+                            IconButton(
+                              tooltip: '删除车牌',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => _deletePlate(p),
+                            ),
+                          ],
                         ),
                         onTap: () => setState(() => selected = p.plateNo),
                       ),
@@ -320,11 +420,17 @@ class _HomePageState extends State<HomePage> {
       (c) => c.name == lot.channel,
       orElse: () => PayChannel.text,
     );
+    final selected = lot.id == selectedLotId;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? const Color(0xFF38BDF8) : Colors.transparent,
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
           child: Column(
@@ -333,10 +439,21 @@ class _HomePageState extends State<HomePage> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      lot.name,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                    child: GestureDetector(
+                      onTap: () => setState(() => selectedLotId = lot.id),
+                      child: Text(
+                        lot.name,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      ),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: '设为默认停车场',
+                    icon: Icon(
+                      lot.isDefault ? Icons.star : Icons.star_border,
+                      color: lot.isDefault ? const Color(0xFFFBBF24) : null,
+                    ),
+                    onPressed: () => _makeDefaultLot(lot),
                   ),
                   IconButton(
                     tooltip: '删除停车场',

@@ -25,12 +25,14 @@ class PlateRecord {
     required this.plateNo,
     required this.createdAt,
     required this.lastUsedAt,
+    this.isDefault = false,
   });
 
   final int id;
   final String plateNo;
   final DateTime createdAt;
   final DateTime lastUsedAt;
+  final bool isDefault;
 }
 
 class ParkingSession {
@@ -102,6 +104,7 @@ class ParkingLot {
     this.launchUrl,
     required this.createdAt,
     required this.lastUsedAt,
+    this.isDefault = false,
   });
 
   final int id;
@@ -111,4 +114,5 @@ class ParkingLot {
   final String? launchUrl;
   final DateTime createdAt;
   final DateTime lastUsedAt;
+  final bool isDefault;
 }

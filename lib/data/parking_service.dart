@@ -39,6 +39,14 @@ class ParkingService {
     await plates.delete(plateNo);
   }
 
+  Future<void> setDefaultPlate(String plateNo) async {
+    await plates.setDefault(plateNo);
+  }
+
+  Future<void> setDefaultLot(int lotId) async {
+    await lots.setDefault(lotId);
+  }
+
   Future<ParkingLot> bindLot({
     required String name,
     required String qrRaw,

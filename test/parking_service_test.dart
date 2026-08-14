@@ -119,4 +119,28 @@ void main() {
     final plates = await service.plates.list();
     expect(plates.any((p) => p.plateNo == '粤B12345'), isFalse);
   });
+
+  test('plate and lot defaults are independent', () async {
+    final service = await buildService(() => now);
+    await service.addPlate('粤B12345');
+    await service.addPlate('浙A00001');
+    await service.setDefaultPlate('浙A00001');
+    final lotA = await service.bindLot(
+      name: '公司',
+      qrRaw: 'https://park.example.com/a',
+    );
+    final lotB = await service.bindLot(
+      name: '小区',
+      qrRaw: 'https://park.example.com/b',
+    );
+    expect(lotA.isDefault, isTrue);
+    expect(lotB.isDefault, isFalse);
+    await service.setDefaultLot(lotB.id);
+    final plates = await service.plates.list();
+    final lots = await service.lots.list();
+    expect(plates.firstWhere((p) => p.plateNo == '浙A00001').isDefault, isTrue);
+    expect(plates.firstWhere((p) => p.plateNo == '粤B12345').isDefault, isFalse);
+    expect(lots.firstWhere((l) => l.id == lotB.id).isDefault, isTrue);
+    expect(lots.firstWhere((l) => l.id == lotA.id).isDefault, isFalse);
+  });
 }
