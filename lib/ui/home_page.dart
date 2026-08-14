@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../core/qr_target.dart';
 import '../data/models.dart';
 import '../data/parking_service.dart';
 import 'add_plate_page.dart';
-import 'fee_page.dart';
-import 'message_page.dart';
-import 'voucher_page.dart';
+import 'bind_lot_page.dart';
+import 'pay_launcher.dart';
+import 'scan_lot_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.service});
@@ -18,9 +21,12 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   List<PlateRecord> plates = [];
+  List<ParkingLot> lots = [];
   String? selected;
   String? error;
+  String? hint;
   bool loading = true;
+  bool paying = false;
 
   @override
   void initState() {
@@ -29,59 +35,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _reload() async {
-    final list = await widget.service.plates.list();
+    final plateList = await widget.service.plates.list();
+    final lotList = await widget.service.lots.list();
     setState(() {
-      plates = list;
-      selected = list.isEmpty ? null : list.first.plateNo;
+      plates = plateList;
+      lots = lotList;
+      selected ??= plateList.isEmpty ? null : plateList.first.plateNo;
+      if (selected != null &&
+          plateList.every((p) => p.plateNo != selected)) {
+        selected = plateList.isEmpty ? null : plateList.first.plateNo;
+      }
       loading = false;
     });
-  }
-
-  Future<void> _query() async {
-    if (selected == null) {
-      setState(() => error = '请先选择或添加车牌');
-      return;
-    }
-    setState(() => error = null);
-    try {
-      final outcome = await widget.service.query(selected!);
-      if (!mounted) return;
-      switch (outcome) {
-        case NotInLot():
-          await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const MessagePage(
-                title: '查询结果',
-                message: '未查询到在场记录',
-              ),
-            ),
-          );
-        case NoPaymentNeeded():
-          await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const MessagePage(
-                title: '查询结果',
-                message: '当前无需缴费',
-              ),
-            ),
-          );
-        case NeedPay():
-          await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => FeePage(service: widget.service, outcome: outcome),
-            ),
-          );
-        case ShowVoucher():
-          await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => VoucherPage(session: outcome.session),
-            ),
-          );
-      }
-      await _reload();
-    } on FormatException catch (e) {
-      setState(() => error = e.message);
-    }
   }
 
   Future<void> _addPlate() async {
@@ -93,57 +58,219 @@ class _HomePageState extends State<HomePage> {
     await _reload();
   }
 
+  Future<void> _bindFromScan() async {
+    final raw = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const ScanLotPage()),
+    );
+    if (!mounted || raw == null || raw.isEmpty) return;
+    await _openBind(raw);
+  }
+
+  Future<void> _bindFromAlbum() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (picked == null) return;
+    final controller = MobileScannerController();
+    try {
+      final capture = await controller.analyzeImage(picked.path);
+      final value = capture?.barcodes
+          .map((b) => b.rawValue)
+          .whereType<String>()
+          .map((s) => s.trim())
+          .firstWhere((s) => s.isNotEmpty, orElse: () => '');
+      if (value == null || value.isEmpty) {
+        setState(() => error = '照片里没有识别到二维码，请换一张更清晰的出场码照片');
+        return;
+      }
+      await _openBind(value);
+    } finally {
+      await controller.dispose();
+    }
+  }
+
+  Future<void> _openBind(String qrRaw) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BindLotPage(service: widget.service, qrRaw: qrRaw),
+      ),
+    );
+    await _reload();
+  }
+
+  Future<void> _showBindSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E293B),
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.qr_code_scanner),
+                title: const Text('扫出场码'),
+                subtitle: const Text('第一次到这个停车场时扫出口缴费码'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _bindFromScan();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('从相册选码'),
+                subtitle: const Text('用以前拍下来的出场码照片'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _bindFromAlbum();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pay(ParkingLot lot) async {
+    if (selected == null) {
+      setState(() {
+        error = '请先选择或添加车牌';
+        hint = null;
+      });
+      return;
+    }
+    setState(() {
+      error = null;
+      hint = null;
+      paying = true;
+    });
+    try {
+      await widget.service.plates.touch(selected!, widget.service.clock.now());
+      await widget.service.lots.touch(lot.id, widget.service.clock.now());
+      final message = await launchLotPay(qrRaw: lot.qrRaw, plateNo: selected!);
+      if (!mounted) return;
+      setState(() => hint = message);
+    } on FormatException catch (e) {
+      setState(() => error = e.message);
+    } catch (e) {
+      setState(() => error = '打开缴费页失败：$e');
+    } finally {
+      if (mounted) setState(() => paying = false);
+      await _reload();
+    }
+  }
+
+  Future<void> _deleteLot(ParkingLot lot) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除停车场'),
+        content: Text('删除「${lot.name}」后，下次需要重新扫码绑定。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await widget.service.lots.delete(lot.id);
+    await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('ParkingPay')),
       body: loading
           ? const Center(child: CircularProgressIndicator())
-          : Padding(
+          : ListView(
               padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('选择车牌缴费', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 12),
-                  if (plates.isEmpty)
-                    const Text('还没有车牌，先添加一辆'),
-                  ...plates.map((p) {
-                    final active = p.plateNo == selected;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Material(
-                        color: active
-                            ? const Color(0xFF334155)
-                            : const Color(0xFF1E293B),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(
-                            color: active
-                                ? const Color(0xFF38BDF8)
-                                : Colors.transparent,
-                          ),
-                        ),
-                        child: ListTile(
-                          title: Text(p.plateNo),
-                          onTap: () => setState(() => selected = p.plateNo),
+              children: [
+                Text('我的车牌', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                if (plates.isEmpty) const Text('还没有车牌，先添加一辆'),
+                ...plates.map((p) {
+                  final active = p.plateNo == selected;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: active
+                          ? const Color(0xFF334155)
+                          : const Color(0xFF1E293B),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: active
+                              ? const Color(0xFF38BDF8)
+                              : Colors.transparent,
                         ),
                       ),
-                    );
-                  }),
-                  TextButton(onPressed: _addPlate, child: const Text('+ 添加车牌')),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        error!,
-                        style: const TextStyle(color: Color(0xFFF87171)),
+                      child: ListTile(
+                        title: Text(p.plateNo),
+                        onTap: () => setState(() => selected = p.plateNo),
                       ),
                     ),
-                  const Spacer(),
-                  FilledButton(onPressed: _query, child: const Text('查询待缴费用')),
-                ],
-              ),
+                  );
+                }),
+                TextButton(onPressed: _addPlate, child: const Text('+ 添加车牌')),
+                const SizedBox(height: 16),
+                Text('常用停车场', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                const Text(
+                  '第一次：扫码或相册绑定出场码。以后点「去缴费」直接打开微信/支付宝。',
+                  style: TextStyle(color: Color(0xFF94A3B8)),
+                ),
+                const SizedBox(height: 12),
+                if (lots.isEmpty)
+                  const Text('还没有绑定停车场。到公司、小区或商场出口时先绑定一次。'),
+                ...lots.map((lot) {
+                  final channel = PayChannel.values.firstWhere(
+                    (c) => c.name == lot.channel,
+                    orElse: () => PayChannel.text,
+                  );
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Material(
+                      color: const Color(0xFF1E293B),
+                      borderRadius: BorderRadius.circular(12),
+                      child: ListTile(
+                        title: Text(lot.name),
+                        subtitle: Text(QrTarget(
+                          raw: lot.qrRaw,
+                          channel: channel,
+                          uri: lot.launchUrl == null
+                              ? null
+                              : Uri.tryParse(lot.launchUrl!),
+                        ).channelLabel),
+                        trailing: FilledButton(
+                          onPressed: paying ? null : () => _pay(lot),
+                          child: const Text('去缴费'),
+                        ),
+                        onLongPress: () => _deleteLot(lot),
+                      ),
+                    ),
+                  );
+                }),
+                TextButton(
+                  onPressed: _showBindSheet,
+                  child: const Text('+ 绑定停车场'),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      error!,
+                      style: const TextStyle(color: Color(0xFFF87171)),
+                    ),
+                  ),
+                if (hint != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      hint!,
+                      style: const TextStyle(color: Color(0xFF7DD3FC)),
+                    ),
+                  ),
+              ],
             ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parking_pay/core/clock.dart';
 import 'package:parking_pay/data/database.dart';
+import 'package:parking_pay/data/lot_repository.dart';
 import 'package:parking_pay/data/models.dart';
 import 'package:parking_pay/data/order_repository.dart';
 import 'package:parking_pay/data/parking_repository.dart';
@@ -30,6 +31,7 @@ Future<ParkingService> buildService(
     plates: plates,
     parking: parking,
     orders: OrderRepository(raw),
+    lots: LotRepository(raw),
   );
 }
 
@@ -90,5 +92,23 @@ void main() {
     current = next.session.entryAt.add(const Duration(minutes: 16));
     final billed = await service.query('京A88888') as NeedPay;
     expect(billed.amountFen, 600);
+  });
+
+  test('bind lot stores wechat qr once', () async {
+    final service = await buildService(() => now);
+    final lot = await service.bindLot(
+      name: '公司',
+      qrRaw: 'https://mp.weixin.qq.com/mp/pay?lot=office',
+    );
+    expect(lot.name, '公司');
+    expect(lot.channel, 'wechat');
+    expect(
+      () => service.bindLot(
+        name: '公司2',
+        qrRaw: 'https://mp.weixin.qq.com/mp/pay?lot=office',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect((await service.lots.list()).length, 1);
   });
 }

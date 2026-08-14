@@ -3,6 +3,8 @@ import 'package:sqflite/sqflite.dart';
 import '../core/billing.dart';
 import '../core/clock.dart';
 import '../core/plate.dart';
+import '../core/qr_target.dart';
+import 'lot_repository.dart';
 import 'models.dart';
 import 'order_repository.dart';
 import 'parking_repository.dart';
@@ -15,6 +17,7 @@ class ParkingService {
     required this.plates,
     required this.parking,
     required this.orders,
+    required this.lots,
   });
 
   final Database db;
@@ -22,6 +25,7 @@ class ParkingService {
   final PlateRepository plates;
   final ParkingRepository parking;
   final OrderRepository orders;
+  final LotRepository lots;
 
   Future<void> addPlate(String raw) async {
     final plateNo = Plate.tryNormalize(raw);
@@ -29,6 +33,31 @@ class ParkingService {
       throw const FormatException('请输入正确的车牌号');
     }
     await plates.add(plateNo, clock.now());
+  }
+
+  Future<ParkingLot> bindLot({
+    required String name,
+    required String qrRaw,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('请填写停车场名称');
+    }
+    final target = parseQr(qrRaw);
+    if (target.raw.isEmpty) {
+      throw const FormatException('没有识别到二维码');
+    }
+    final existing = await lots.byQr(target.raw);
+    if (existing != null) {
+      throw FormatException('这个出场码已经绑定为「${existing.name}」');
+    }
+    return lots.add(
+      name: trimmed,
+      qrRaw: target.raw,
+      channel: target.channel.name,
+      launchUrl: target.uri?.toString(),
+      now: clock.now(),
+    );
   }
 
   Future<QueryOutcome> query(String rawPlate) async {
