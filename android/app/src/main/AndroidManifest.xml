@@ -59,5 +59,9 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="alipay" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="alipayqr" />
+        </intent>
     </queries>
 </manifest>

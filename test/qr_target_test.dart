@@ -30,4 +30,20 @@ void main() {
     expect(t.channel, PayChannel.text);
     expect(t.canLaunch, isFalse);
   });
+
+  test('alipay app uri wraps https qr', () {
+    final source = Uri.parse('https://qr.alipay.com/fkx123');
+    final uri = alipayAppUri(source);
+    expect(uri.scheme, 'alipays');
+    expect(uri.host, 'platformapi');
+    expect(uri.queryParameters['saId'], '10000007');
+    expect(uri.queryParameters['qrcode'], source.toString());
+  });
+
+  test('alipay candidates prefer app scheme', () {
+    final target = parseQr('https://qr.alipay.com/fkx123');
+    final uris = launchCandidates(target, PayChannel.alipay);
+    expect(uris.first.scheme, 'alipays');
+    expect(uris.last.scheme, 'https');
+  });
 }

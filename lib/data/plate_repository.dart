@@ -21,6 +21,10 @@ class PlateRepository {
     return PlateRecord(id: id, plateNo: plateNo, createdAt: now, lastUsedAt: now);
   }
 
+  Future<void> delete(String plateNo) async {
+    await _db.delete('plates', where: 'plate_no = ?', whereArgs: [plateNo]);
+  }
+
   Future<void> touch(String plateNo, DateTime now) async {
     await _db.update(
       'plates',

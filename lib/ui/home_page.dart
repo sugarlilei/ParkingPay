@@ -170,7 +170,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _pay(ParkingLot lot) async {
+  Future<void> _pay(ParkingLot lot, PayChannel via) async {
     if (selected == null) {
       setState(() {
         error = '请先选择或添加车牌';
@@ -186,7 +186,11 @@ class _HomePageState extends State<HomePage> {
     try {
       await widget.service.plates.touch(selected!, widget.service.clock.now());
       await widget.service.lots.touch(lot.id, widget.service.clock.now());
-      final message = await launchLotPay(qrRaw: lot.qrRaw, plateNo: selected!);
+      final message = await launchLotPay(
+        qrRaw: lot.qrRaw,
+        plateNo: selected!,
+        via: via,
+      );
       if (!mounted) return;
       setState(() => hint = message);
     } on FormatException catch (e) {
@@ -197,6 +201,24 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => paying = false);
       await _reload();
     }
+  }
+
+  Future<void> _deletePlate(PlateRecord plate) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除车牌'),
+        content: Text('确定删除 ${plate.plateNo} ？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await widget.service.deletePlate(plate.plateNo);
+    if (selected == plate.plateNo) selected = null;
+    await _reload();
   }
 
   Future<void> _deleteLot(ParkingLot lot) async {
@@ -246,6 +268,11 @@ class _HomePageState extends State<HomePage> {
                       ),
                       child: ListTile(
                         title: Text(p.plateNo),
+                        trailing: IconButton(
+                          tooltip: '删除车牌',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _deletePlate(p),
+                        ),
                         onTap: () => setState(() => selected = p.plateNo),
                       ),
                     ),
@@ -256,40 +283,13 @@ class _HomePageState extends State<HomePage> {
                 Text('常用停车场', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 4),
                 const Text(
-                  '第一次：扫码或相册绑定出场码。以后点「去缴费」直接打开微信/支付宝。',
+                  '第一次绑定出场码。以后点「支付宝缴费」或「微信缴费」。车牌右侧垃圾桶可删除。',
                   style: TextStyle(color: Color(0xFF94A3B8)),
                 ),
                 const SizedBox(height: 12),
                 if (lots.isEmpty)
                   const Text('还没有绑定停车场。到公司、小区或商场出口时先绑定一次。'),
-                ...lots.map((lot) {
-                  final channel = PayChannel.values.firstWhere(
-                    (c) => c.name == lot.channel,
-                    orElse: () => PayChannel.text,
-                  );
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Material(
-                      color: const Color(0xFF1E293B),
-                      borderRadius: BorderRadius.circular(12),
-                      child: ListTile(
-                        title: Text(lot.name),
-                        subtitle: Text(QrTarget(
-                          raw: lot.qrRaw,
-                          channel: channel,
-                          uri: lot.launchUrl == null
-                              ? null
-                              : Uri.tryParse(lot.launchUrl!),
-                        ).channelLabel),
-                        trailing: FilledButton(
-                          onPressed: paying ? null : () => _pay(lot),
-                          child: const Text('去缴费'),
-                        ),
-                        onLongPress: () => _deleteLot(lot),
-                      ),
-                    ),
-                  );
-                }),
+                ...lots.map(_lotCard),
                 TextButton(
                   onPressed: _showBindSheet,
                   child: const Text('+ 绑定停车场'),
@@ -312,6 +312,69 @@ class _HomePageState extends State<HomePage> {
                   ),
               ],
             ),
+    );
+  }
+
+  Widget _lotCard(ParkingLot lot) {
+    final channel = PayChannel.values.firstWhere(
+      (c) => c.name == lot.channel,
+      orElse: () => PayChannel.text,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      lot.name,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '删除停车场',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _deleteLot(lot),
+                  ),
+                ],
+              ),
+              Text(
+                '已绑定 · ${QrTarget(
+                  raw: lot.qrRaw,
+                  channel: channel,
+                  uri: lot.launchUrl == null ? null : Uri.tryParse(lot.launchUrl!),
+                ).channelLabel}',
+                style: const TextStyle(color: Color(0xFF94A3B8)),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: paying ? null : () => _pay(lot, PayChannel.alipay),
+                      child: const Text('支付宝缴费'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: paying ? null : () => _pay(lot, PayChannel.wechat),
+                      child: const Text('微信缴费'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -67,12 +67,51 @@ bool _isWechat(String lower) {
 bool _isAlipay(String lower) {
   return lower.startsWith('alipays://') ||
       lower.startsWith('alipay://') ||
+      lower.startsWith('alipayqr://') ||
       lower.contains('qr.alipay.com') ||
       lower.contains('d.alipay.com') ||
+      lower.contains('t.alipay.com') ||
       lower.contains('render.alipay.com') ||
-      lower.contains('maliprod.alipay.com');
+      lower.contains('maliprod.alipay.com') ||
+      lower.contains('mclient.alipay.com') ||
+      lower.contains('csz.alipay.com') ||
+      lower.contains('tfsimg.alipay.com');
 }
 
 Uri? _tryParseUri(String raw) {
   return Uri.tryParse(raw);
+}
+
+/// Open a saved QR inside the Alipay app instead of the system browser.
+Uri alipayAppUri(Uri source) {
+  final scheme = source.scheme.toLowerCase();
+  if (scheme == 'alipays' || scheme == 'alipay' || scheme == 'alipayqr') {
+    return source;
+  }
+  return Uri.parse(
+    'alipays://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent(source.toString())}',
+  );
+}
+
+Uri alipayQrUri(Uri source) {
+  return Uri.parse(
+    'alipayqr://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent(source.toString())}',
+  );
+}
+
+List<Uri> launchCandidates(QrTarget target, PayChannel via) {
+  final source = target.uri;
+  if (source == null) return const [];
+  switch (via) {
+    case PayChannel.alipay:
+      return [alipayAppUri(source), alipayQrUri(source), source];
+    case PayChannel.wechat:
+      if (source.scheme == 'weixin' || source.scheme == 'wxp') {
+        return [source];
+      }
+      return [source];
+    case PayChannel.browser:
+    case PayChannel.text:
+      return [source];
+  }
 }

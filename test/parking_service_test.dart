@@ -111,4 +111,12 @@ void main() {
     );
     expect((await service.lots.list()).length, 1);
   });
+
+  test('delete plate removes it from list', () async {
+    final service = await buildService(() => now);
+    await service.addPlate('粤B12345');
+    await service.deletePlate('粤B12345');
+    final plates = await service.plates.list();
+    expect(plates.any((p) => p.plateNo == '粤B12345'), isFalse);
+  });
 }

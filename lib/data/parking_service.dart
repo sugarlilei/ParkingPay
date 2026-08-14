@@ -35,6 +35,10 @@ class ParkingService {
     await plates.add(plateNo, clock.now());
   }
 
+  Future<void> deletePlate(String plateNo) async {
+    await plates.delete(plateNo);
+  }
+
   Future<ParkingLot> bindLot({
     required String name,
     required String qrRaw,
