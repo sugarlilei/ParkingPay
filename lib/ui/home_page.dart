@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../core/barcode_value.dart';
+import '../core/image_qr.dart';
 import '../core/qr_target.dart';
 import '../data/models.dart';
 import '../data/parking_service.dart';
@@ -85,20 +84,26 @@ class _HomePageState extends State<HomePage> {
       if (!photos.isGranted && !photos.isLimited) {
         await Permission.storage.request();
       }
-      final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2000,
+        maxHeight: 2000,
+        imageQuality: 95,
+      );
       if (picked == null) return;
-      final controller = MobileScannerController();
-      try {
-        final capture = await controller.analyzeImage(picked.path);
-        final value = extractFirstBarcode(capture?.barcodes ?? const []);
-        if (value == null || value.isEmpty) {
-          setState(() => error = '照片里没有识别到二维码。请换一张更清晰的出场码，或改用粘贴链接。');
-          return;
-        }
-        await _openBind(value);
-      } finally {
-        await controller.dispose();
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(child: CircularProgressIndicator()),
+      );
+      final value = await decodeQrFromFile(picked.path);
+      if (mounted) Navigator.of(context).pop();
+      if (value == null || value.isEmpty) {
+        setState(() => error = '照片里没有识别到二维码。请拍清楚整个码，或改用「粘贴出场码链接」。');
+        return;
       }
+      await _openBind(value);
     } catch (e) {
       if (!mounted) return;
       setState(() => error = '相册识码失败：$e');
